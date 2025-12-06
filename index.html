@@ -1,0 +1,1185 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Raj Resume Builder</title>
+    <!-- FontAwesome -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- Google Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@300;400;500;700&display=swap" rel="stylesheet">
+    <!-- html2pdf Library -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+    <!-- html2canvas Library (Required for standalone Image download) -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+    <!-- Cropper.js -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/cropperjs/1.5.13/cropper.min.css">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/cropperjs/1.5.13/cropper.min.js"></script>
+
+    <!-- CSS SECTION -->
+    <style>
+        :root {
+            --sidebar-bg: #2c3e50;
+            --sidebar-text: #ecf0f1;
+            --main-bg: #ffffff;
+            --text-color: #333333;
+            --accent-blue: #3498db;
+            --a4-width-px: 794px; 
+            --a4-height-px: 1123px;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            -webkit-font-smoothing: antialiased;
+        }
+
+        body {
+            font-family: 'Roboto', sans-serif;
+            background-color: #555;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            min-height: 100vh;
+            overflow-x: hidden;
+            padding-bottom: 50px;
+        }
+
+        /* --- UI: Floating Settings Button --- */
+        .settings-toggle {
+            position: fixed;
+            top: 20px;
+            right: 20px;
+            width: 50px;
+            height: 50px;
+            background-color: var(--accent-blue);
+            color: white;
+            border-radius: 50%;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-size: 24px;
+            cursor: pointer;
+            box-shadow: 0 4px 10px rgba(0,0,0,0.3);
+            z-index: 1100;
+            transition: transform 0.3s;
+        }
+        .settings-toggle:hover {
+            transform: rotate(90deg);
+        }
+
+        /* --- UI: Admin Toolbar --- */
+        .toolbar {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            background: rgba(255, 255, 255, 0.98);
+            padding: 15px 20px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.2);
+            z-index: 1000;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            transform: translateY(-100%);
+            transition: transform 0.3s ease-in-out;
+        }
+        .toolbar.active {
+            transform: translateY(0);
+        }
+
+        .toolbar-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            border-bottom: 1px solid #ddd;
+            padding-bottom: 10px;
+        }
+        .toolbar-title {
+            font-weight: 700;
+            color: var(--sidebar-bg);
+            font-size: 18px;
+        }
+        
+        .tools {
+            display: flex;
+            gap: 10px;
+            flex-wrap: wrap;
+            justify-content: center;
+        }
+
+        .btn {
+            padding: 8px 14px;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 13px;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            transition: all 0.2s;
+            color: white;
+            font-weight: 500;
+        }
+
+        .btn-edit { background-color: #f39c12; }
+        .btn-save { background-color: #27ae60; }
+        .btn-blue { background-color: #2980b9; }
+        .btn-pdf { background-color: #e74c3c; }
+        .btn-jpg { background-color: #8e44ad; } /* Purple for JPG */
+        .btn-cancel { background-color: #7f8c8d; }
+        .btn-remove { background-color: #c0392b; }
+        .btn:hover { opacity: 0.9; transform: translateY(-1px); }
+
+        /* --- Viewport / Scaler --- */
+        #viewport {
+            margin-top: 80px; 
+            width: 100%;
+            display: flex;
+            justify-content: center;
+            overflow: visible;
+        }
+
+        #resume-container {
+            width: var(--a4-width-px);
+            height: var(--a4-height-px);
+            background: white;
+            box-shadow: 0 0 30px rgba(0,0,0,0.5);
+            position: relative;
+            flex-shrink: 0;
+            transform-origin: top center;
+            overflow: hidden;
+            will-change: transform;
+        }
+
+        #content-scaler {
+            width: 100%;
+            height: 100%;
+            display: flex;
+            transform-origin: top left;
+            will-change: transform;
+        }
+
+        /* --- Resume Layout: Left Sidebar --- */
+        .sidebar {
+            width: 33%;
+            background-color: var(--sidebar-bg);
+            color: var(--sidebar-text);
+            padding: 30px 20px;
+            display: flex;
+            flex-direction: column;
+            border-right: 4px solid var(--accent-blue);
+            height: 100%;
+        }
+
+        .profile-photo-container {
+            width: 140px;
+            height: 140px;
+            margin: 0 auto 25px auto;
+            border-radius: 50%;
+            border: 4px solid var(--accent-blue);
+            overflow: hidden;
+            background-color: #fff;
+            flex-shrink: 0;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            position: relative;
+            cursor: pointer;
+            transition: transform 0.2s;
+        }
+        .profile-photo-container:hover {
+            transform: scale(1.05);
+            border-color: #fff;
+        }
+
+        .profile-photo {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+        }
+
+        .sidebar-section {
+            margin-bottom: 25px;
+        }
+
+        .sidebar-header {
+            font-size: 16px;
+            text-transform: uppercase;
+            border-bottom: 2px solid var(--accent-blue);
+            padding-bottom: 5px;
+            margin-bottom: 12px;
+            letter-spacing: 1px;
+            font-weight: 700;
+        }
+
+        .contact-item {
+            display: flex;
+            align-items: flex-start;
+            margin-bottom: 10px;
+            font-size: 12px;
+            line-height: 1.4;
+        }
+
+        .contact-icon {
+            width: 20px;
+            color: var(--accent-blue);
+            margin-top: 2px;
+            flex-shrink: 0;
+        }
+
+        .info-table {
+            width: 100%;
+            font-size: 12px;
+        }
+        .info-table td {
+            padding-bottom: 6px;
+            vertical-align: top;
+        }
+        .info-label {
+            font-weight: bold;
+            color: var(--accent-blue);
+            padding-right: 5px;
+            width: 45%;
+        }
+
+        .lang-list, .hobbies-list {
+            list-style: none;
+            font-size: 12px;
+        }
+        .lang-list li, .hobbies-list li {
+            margin-bottom: 4px;
+            display: flex;
+            align-items: center;
+        }
+        .lang-list li::before, .hobbies-list li::before {
+            content: '\2022';
+            color: var(--accent-blue);
+            font-weight: bold;
+            margin-right: 8px;
+        }
+
+        /* --- Social Links --- */
+        .social-links-container {
+            margin-top: auto; 
+            padding-top: 20px;
+            border-top: 1px solid rgba(255,255,255,0.1);
+            display: none;
+        }
+        .social-links-container.has-items {
+            display: block;
+        }
+        .social-item {
+            display: flex;
+            align-items: center;
+            font-size: 11px;
+            margin-bottom: 8px;
+            color: #bdc3c7;
+            text-decoration: none;
+            transition: color 0.2s;
+        }
+        .social-item:hover {
+            color: white;
+            text-decoration: underline;
+        }
+        .social-item i {
+            width: 20px;
+            color: var(--accent-blue);
+            font-size: 14px;
+            margin-right: 5px;
+        }
+
+        /* --- Resume Layout: Right Main Panel --- */
+        .main-content {
+            width: 67%;
+            padding: 35px 30px;
+            color: var(--text-color);
+            display: flex;
+            flex-direction: column;
+            background-color: var(--main-bg);
+            height: 100%;
+            position: relative;
+        }
+
+        .header-name {
+            font-size: 32px;
+            font-weight: 700;
+            color: var(--sidebar-bg);
+            text-transform: uppercase;
+            margin-bottom: 4px;
+            letter-spacing: 1px;
+        }
+
+        .header-role {
+            font-size: 16px;
+            color: var(--accent-blue);
+            margin-bottom: 20px;
+            font-weight: 500;
+            text-transform: uppercase;
+        }
+
+        .main-section {
+            margin-bottom: 18px;
+        }
+
+        .section-title {
+            font-size: 15px;
+            font-weight: 700;
+            color: var(--sidebar-bg);
+            text-transform: uppercase;
+            border-bottom: 2px solid #e0e0e0;
+            padding-bottom: 4px;
+            margin-bottom: 10px;
+            display: flex;
+            align-items: center;
+        }
+
+        .section-title i {
+            color: var(--accent-blue);
+            margin-right: 10px;
+            font-size: 14px;
+        }
+
+        .content-text {
+            font-size: 12px;
+            line-height: 1.5;
+            text-align: justify;
+        }
+
+        .edu-table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 11px;
+            margin-bottom: 8px;
+        }
+        .edu-table th, .edu-table td {
+            border: 1px solid #ddd;
+            padding: 6px 8px;
+            text-align: left;
+        }
+        .edu-table th {
+            background-color: #f2f2f2;
+            color: #333;
+            font-weight: 700;
+        }
+        
+        .bullet-list {
+            list-style: none;
+            font-size: 12px;
+        }
+        .bullet-list li {
+            position: relative;
+            padding-left: 18px;
+            margin-bottom: 4px;
+            line-height: 1.4;
+        }
+        .bullet-list li::before {
+            content: '';
+            position: absolute;
+            left: 0;
+            top: 6px;
+            width: 5px;
+            height: 5px;
+            background-color: var(--accent-blue);
+            border-radius: 50%;
+        }
+
+        .job-entry {
+            margin-bottom: 8px;
+        }
+        .job-title {
+            font-weight: 700;
+            font-size: 13px;
+            color: #2c3e50;
+        }
+        .job-company {
+            font-style: italic;
+            color: #666;
+            font-size: 12px;
+        }
+
+        .bottom-row {
+            margin-top: auto; 
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-end;
+            font-size: 12px;
+            padding-top: 10px;
+            border-top: 1px solid #eee;
+        }
+
+        .signature-box {
+            text-align: center;
+            min-width: 120px;
+            cursor: pointer;
+        }
+        .signature-img {
+            height: 40px;
+            display: block;
+            margin: 0 auto;
+            object-fit: contain;
+        }
+        .signature-line {
+            border-top: 1px solid #333;
+            margin-top: 4px;
+            padding-top: 2px;
+            font-weight: 500;
+        }
+
+        .copyright {
+            position: absolute;
+            bottom: 5px;
+            left: 50%;
+            transform: translateX(-50%);
+            font-size: 9px;
+            color: #999;
+            width: 100%;
+            text-align: center;
+        }
+
+        /* --- Editing Visuals --- */
+        [contenteditable="true"] {
+            outline: 2px dashed #f39c12;
+            background-color: rgba(243, 156, 18, 0.05);
+            cursor: text;
+            min-width: 10px;
+        }
+        
+        .hidden-row { display: none !important; }
+        .hidden { display: none !important; }
+
+        /* --- Modals --- */
+        .modal-overlay {
+            display: none;
+            position: fixed;
+            z-index: 2000;
+            left: 0;
+            top: 0;
+            width: 100%;
+            height: 100%;
+            background-color: rgba(0,0,0,0.8);
+            justify-content: center;
+            align-items: center;
+        }
+
+        .modal-box {
+            background-color: #fff;
+            padding: 20px;
+            border-radius: 8px;
+            max-width: 90%;
+            max-height: 80vh;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            box-shadow: 0 5px 15px rgba(0,0,0,0.3);
+            overflow-y: auto; 
+        }
+
+        .img-container-crop {
+            max-width: 100%;
+            max-height: 50vh;
+            overflow: hidden;
+            margin-bottom: 20px;
+        }
+        .img-container-crop img { max-width: 100%; }
+
+        .modal-actions {
+            display: flex;
+            gap: 10px;
+            width: 100%;
+            justify-content: center;
+            flex-wrap: wrap;
+        }
+
+        /* Social Edit Modal Styles */
+        .social-row {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            width: 100%;
+            margin-bottom: 15px;
+            padding-bottom: 10px;
+            border-bottom: 1px solid #eee;
+        }
+        .social-row:last-child { border-bottom: none; }
+        .social-checkbox {
+            width: 20px;
+            height: 20px;
+            cursor: pointer;
+        }
+        .social-icon-preview {
+            width: 30px;
+            font-size: 20px;
+            text-align: center;
+            color: #2c3e50;
+        }
+        .social-input {
+            flex: 1;
+            padding: 8px;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            font-size: 14px;
+        }
+
+        /* Hidden Inputs */
+        #photo-input, #sig-input { display: none; }
+
+    </style>
+</head>
+<body>
+
+    <!-- Floating Settings Button -->
+    <div class="settings-toggle" onclick="toggleToolbar()">
+        <i class="fa-solid fa-gear"></i>
+    </div>
+
+    <!-- Admin Toolbar -->
+    <div class="toolbar" id="admin-toolbar">
+        <div class="toolbar-header">
+            <div class="toolbar-title">Raj Resume Builder</div>
+            <button class="btn btn-cancel" onclick="toggleToolbar()"><i class="fa-solid fa-times"></i></button>
+        </div>
+        <div class="tools">
+            <button class="btn btn-edit" id="edit-btn" onclick="toggleEditMode()">
+                <i class="fa-solid fa-pen-to-square"></i> <span id="edit-text">Edit Details</span>
+            </button>
+            <button class="btn btn-blue" onclick="toggleMARow()">
+                <i class="fa-solid fa-graduation-cap"></i> Toggle M.A.
+            </button>
+            <button class="btn btn-blue" onclick="openSocialModal()">
+                <i class="fa-brands fa-linkedin"></i> Manage Socials
+            </button>
+            <button class="btn btn-pdf" onclick="downloadPDF()">
+                <i class="fa-solid fa-file-pdf"></i> Download PDF
+            </button>
+            <button class="btn btn-jpg" onclick="downloadJPG()">
+                <i class="fa-solid fa-image"></i> Download JPG
+            </button>
+        </div>
+        <div class="tools" style="font-size: 11px; color: #666; justify-content: center;">
+            <i class="fa-solid fa-circle-info"></i> Click on Photo or Signature to change them.
+        </div>
+    </div>
+
+    <!-- Hidden File Inputs -->
+    <input type="file" id="photo-input" accept="image/*" onchange="initCrop(this, 'profile')">
+    <input type="file" id="sig-input" accept="image/*" onchange="initCrop(this, 'signature')">
+
+    <!-- Image Options Modal -->
+    <div id="options-modal" class="modal-overlay">
+        <div class="modal-box" style="width: 300px; text-align: center;">
+            <h3 style="margin-bottom: 15px; color: #2c3e50;">Image Options</h3>
+            <p style="margin-bottom: 20px; color: #666; font-size: 14px;">What would you like to do with this image?</p>
+            <div class="modal-actions" style="flex-direction: column;">
+                <button class="btn btn-blue" onclick="triggerUpload()" style="justify-content: center;">
+                    <i class="fa-solid fa-upload"></i> Upload / Change
+                </button>
+                <button class="btn btn-remove" onclick="removeCurrentImg()" style="justify-content: center;">
+                    <i class="fa-solid fa-trash"></i> Remove
+                </button>
+                <button class="btn btn-cancel" onclick="closeModal('options-modal')" style="justify-content: center;">
+                    Cancel
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Cropper Modal -->
+    <div id="crop-modal" class="modal-overlay">
+        <div class="modal-box">
+            <h3 style="margin-bottom: 10px;">Crop Image</h3>
+            <div class="img-container-crop">
+                <img id="image-to-crop" src="" alt="Crop Preview">
+            </div>
+            <div class="modal-actions">
+                <button class="btn btn-cancel" onclick="closeModal('crop-modal')">Cancel</button>
+                <button class="btn btn-save" onclick="performCrop()">Crop & Save</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- SOCIAL MEDIA MODAL -->
+    <div id="social-modal" class="modal-overlay">
+        <div class="modal-box" style="width: 500px;">
+            <h3 style="margin-bottom: 15px; color: #2c3e50;">Manage Social Media</h3>
+            <div style="width: 100%; margin-bottom: 20px;" id="social-form-container">
+                <!-- Dynamically Populated by JS -->
+            </div>
+            <div class="modal-actions">
+                <button class="btn btn-cancel" onclick="closeModal('social-modal')">Cancel</button>
+                <button class="btn btn-save" onclick="saveSocials()">Save Changes</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- MAIN VIEWPORT -->
+    <div id="viewport">
+        <!-- Resume Container (Strict A4) -->
+        <div id="resume-container">
+            <!-- Scaler -->
+            <div id="content-scaler">
+                
+                <!-- LEFT SIDEBAR -->
+                <aside class="sidebar">
+                    <div class="profile-photo-container" onclick="openOptions('profile')" title="Click to edit/remove">
+                        <!-- Use Data URI for default to prevent network lag -->
+                        <img src="data:image/svg+xml;charset=UTF-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='150' height='150' viewBox='0 0 150 150'%3E%3Crect fill='%23f0f0f0' width='150' height='150'/%3E%3Ctext fill='%23999999' font-family='sans-serif' font-size='20' dy='10.5' font-weight='bold' x='50%25' y='50%25' text-anchor='middle'%3EPhoto%3C/text%3E%3C/svg%3E" alt="Raj Kumar" id="profile-img" class="profile-photo">
+                    </div>
+
+                    <div class="sidebar-section">
+                        <div class="sidebar-header">Contact</div>
+                        <div class="contact-item">
+                            <i class="fa-solid fa-phone contact-icon"></i>
+                            <span class="editable">8178365708</span>
+                        </div>
+                        <div class="contact-item">
+                            <i class="fa-solid fa-envelope contact-icon"></i>
+                            <span class="editable" style="word-break: break-all;">rajkumar200406@outlook.com</span>
+                        </div>
+                        <div class="contact-item">
+                            <i class="fa-solid fa-location-dot contact-icon"></i>
+                            <span class="editable">H. No. 416/152, Madanpur Khadar, Sarita Vihar, New Delhi – 110076</span>
+                        </div>
+                    </div>
+
+                    <div class="sidebar-section">
+                        <div class="sidebar-header">Personal Info</div>
+                        <table class="info-table">
+                            <tr><td class="info-label">Father's Name</td><td class="editable">Nawal Rai</td></tr>
+                            <tr><td class="info-label">DOB</td><td class="editable">06 June 2004</td></tr>
+                            <tr><td class="info-label">Gender</td><td class="editable">Male</td></tr>
+                            <tr><td class="info-label">Nationality</td><td class="editable">Indian</td></tr>
+                            <tr><td class="info-label">Marital Status</td><td class="editable">Single</td></tr>
+                        </table>
+                    </div>
+
+                    <div class="sidebar-section">
+                        <div class="sidebar-header">Languages</div>
+                        <ul class="lang-list">
+                            <li class="editable">English</li>
+                            <li class="editable">Hindi</li>
+                        </ul>
+                    </div>
+
+                    <div class="sidebar-section">
+                        <div class="sidebar-header">Hobbies</div>
+                        <ul class="hobbies-list">
+                            <li class="editable">Craft</li>
+                            <li class="editable">Cycling</li>
+                        </ul>
+                    </div>
+
+                    <!-- Social Media Container -->
+                    <div id="social-container" class="social-links-container">
+                        <div class="sidebar-header" style="border:none; font-size: 14px; margin-bottom:5px;">Social Links</div>
+                        <div id="social-list-target">
+                            <!-- Links will appear here -->
+                        </div>
+                    </div>
+                </aside>
+
+                <!-- RIGHT MAIN CONTENT -->
+                <main class="main-content">
+                    
+                    <div class="main-section">
+                        <div class="header-name editable">Raj Kumar</div>
+                        <div class="header-role editable">Data Expert | Insights & Reporting Professional</div>
+                    </div>
+
+                    <div class="main-section">
+                        <div class="section-title"><i class="fa-solid fa-bullseye"></i> Career Objective</div>
+                        <p class="content-text editable">
+                            Motivated and detail-oriented professional seeking opportunities where I can utilize my technical skills, analytical abilities and operational experience to contribute effectively to organizational growth while continuously enhancing my knowledge.
+                        </p>
+                    </div>
+
+                    <div class="main-section">
+                        <div class="section-title"><i class="fa-solid fa-graduation-cap"></i> Academic Qualification</div>
+                        <table class="edu-table">
+                            <thead>
+                                <tr>
+                                    <th width="35%">Qualification</th>
+                                    <th width="40%">Board / University</th>
+                                    <th width="15%">Year</th>
+                                    <th width="10%">Score</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr id="ma-row" class="hidden-row">
+                                    <td class="editable">M.A. Political Science</td>
+                                    <td class="editable">IGNOU</td>
+                                    <td class="editable">2026</td>
+                                    <td class="editable">--</td>
+                                </tr>
+                                <tr>
+                                    <td class="editable">B.A. Political Science (Hons.)</td>
+                                    <td class="editable">IGNOU</td>
+                                    <td class="editable">Pursuing</td>
+                                    <td class="editable">--</td>
+                                </tr>
+                                <tr>
+                                    <td class="editable">12th Grade</td>
+                                    <td class="editable">CBSE, R.K. Govt. Boys Sr. Sec. School</td>
+                                    <td class="editable">2023</td>
+                                    <td class="editable">82%</td>
+                                </tr>
+                                <tr>
+                                    <td class="editable">10th Grade</td>
+                                    <td class="editable">CBSE, R.K. Govt. Boys Sr. Sec. School</td>
+                                    <td class="editable">2021</td>
+                                    <td class="editable">87%</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <div class="main-section">
+                        <div class="section-title"><i class="fa-solid fa-briefcase"></i> Work Experience</div>
+                        <div class="job-entry">
+                            <div class="job-title editable">Content Operations Executive</div>
+                            <div class="job-company editable">Justdial Limited</div>
+                        </div>
+                    </div>
+
+                    <div class="main-section">
+                        <div class="section-title"><i class="fa-solid fa-laptop-code"></i> Technical Skills</div>
+                        <ul class="bullet-list">
+                            <li class="editable">Advanced Excel, SQL, and Power BI</li>
+                            <li class="editable">Expert in MS Word, PowerPoint, and documentation</li>
+                            <li class="editable">Professional typing speed of 40–45 WPM</li>
+                        </ul>
+                    </div>
+
+                    <div class="main-section">
+                        <div class="section-title"><i class="fa-solid fa-user-gear"></i> Soft Skills & Strengths</div>
+                        <ul class="bullet-list">
+                            <li class="editable">Strong verbal and written communication</li>
+                            <li class="editable">Effective convincing and negotiation skills</li>
+                            <li class="editable">Excellent problem-solving abilities</li>
+                        </ul>
+                    </div>
+
+                    <div class="main-section">
+                        <div class="section-title"><i class="fa-solid fa-check-circle"></i> Declaration</div>
+                        <p class="content-text editable">
+                            I hereby declare that the information provided above is true to the best of my knowledge and belief.
+                        </p>
+                    </div>
+
+                    <div class="bottom-row">
+                        <div>
+                            <p><strong>Date:</strong> <span id="date-display" class="editable"></span></p>
+                            <p style="margin-top: 4px;"><strong>Place:</strong> <span id="place-display" class="editable">New Delhi</span></p>
+                        </div>
+                        
+                        <div class="signature-box" onclick="openOptions('signature')" title="Click to edit/remove">
+                            <div id="sig-placeholder" style="height:40px; display:flex; align-items:flex-end; justify-content:center; color:#ccc; font-size:10px;">
+                                [ Click to Sign ]
+                            </div>
+                            <img id="sig-img" class="signature-img hidden" alt="Signature">
+                            <div class="signature-line">Raj Kumar</div>
+                        </div>
+                    </div>
+
+                    <div class="copyright">
+                        &copy; 2025 Raj Kumar. All rights reserved.
+                    </div>
+
+                </main>
+            </div>
+        </div>
+    </div>
+
+    <!-- JAVASCRIPT SECTION -->
+    <script>
+        // --- PERFORMANCE CONSTANT ---
+        const DEFAULT_PROFILE_URI = "data:image/svg+xml;charset=UTF-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='150' height='150' viewBox='0 0 150 150'%3E%3Crect fill='%23f0f0f0' width='150' height='150'/%3E%3Ctext fill='%23999999' font-family='sans-serif' font-size='20' dy='10.5' font-weight='bold' x='50%25' y='50%25' text-anchor='middle'%3EPhoto%3C/text%3E%3C/svg%3E";
+
+        // --- State Management ---
+        let isEditMode = false;
+        let currentTargetType = null; 
+        let cropper = null;
+        let debounceTimer; 
+
+        // --- Social Media Data ---
+        let socialData = [
+            { id: 'linkedin', name: 'LinkedIn', icon: 'fa-brands fa-linkedin', url: 'https://linkedin.com/in/rajkumar', enabled: false },
+            { id: 'github', name: 'GitHub', icon: 'fa-brands fa-github', url: 'https://github.com/rajkumar', enabled: false },
+            { id: 'indeed', name: 'Indeed', icon: 'fa-solid fa-briefcase', url: 'https://indeed.com/rajkumar', enabled: false },
+            { id: 'portfolio', name: 'Portfolio', icon: 'fa-solid fa-globe', url: 'https://rajkumar.com', enabled: false }
+        ];
+
+        // --- Initialization ---
+        window.onload = function() {
+            setInitialDate();
+            fetchLocation();
+            fitToScreen(); 
+            autoFitContent();
+            renderSocials(); 
+        };
+
+        window.onresize = function() { fitToScreen(); };
+
+        // Debounced Input Handler (100ms)
+        document.addEventListener('input', function(e) {
+            if(e.target.classList.contains('editable')) {
+                clearTimeout(debounceTimer);
+                debounceTimer = setTimeout(autoFitContent, 100); 
+            }
+        });
+
+        // --- Toolbar Logic ---
+        function toggleToolbar() {
+            document.getElementById('admin-toolbar').classList.toggle('active');
+        }
+
+        // --- Edit Mode Logic ---
+        function toggleEditMode() {
+            isEditMode = !isEditMode;
+            const editables = document.querySelectorAll('.editable');
+            const btn = document.getElementById('edit-btn');
+            const span = document.getElementById('edit-text');
+
+            editables.forEach(el => el.contentEditable = isEditMode);
+
+            if (isEditMode) {
+                btn.classList.remove('btn-edit');
+                btn.classList.add('btn-save');
+                span.innerText = "Save Details";
+                btn.innerHTML = '<i class="fa-solid fa-check"></i> <span id="edit-text">Save Details</span>';
+            } else {
+                btn.classList.remove('btn-save');
+                btn.classList.add('btn-edit');
+                btn.innerHTML = '<i class="fa-solid fa-pen-to-square"></i> <span id="edit-text">Edit Details</span>';
+                autoFitContent(); 
+            }
+        }
+
+        function toggleMARow() {
+            document.getElementById('ma-row').classList.toggle('hidden-row');
+            autoFitContent();
+        }
+
+        // --- Social Media Logic ---
+        function openSocialModal() {
+            const container = document.getElementById('social-form-container');
+            container.innerHTML = ''; 
+
+            socialData.forEach((item, index) => {
+                const row = document.createElement('div');
+                row.className = 'social-row';
+                row.innerHTML = `
+                    <input type="checkbox" class="social-checkbox" id="check-${index}" ${item.enabled ? 'checked' : ''}>
+                    <div class="social-icon-preview"><i class="${item.icon}"></i></div>
+                    <input type="text" class="social-input" id="input-${index}" value="${item.url}" placeholder="${item.name} URL">
+                `;
+                container.appendChild(row);
+            });
+
+            document.getElementById('social-modal').style.display = 'flex';
+        }
+
+        function saveSocials() {
+            socialData.forEach((item, index) => {
+                const checkbox = document.getElementById(`check-${index}`);
+                const input = document.getElementById(`input-${index}`);
+                
+                item.enabled = checkbox.checked;
+                item.url = input.value;
+            });
+
+            renderSocials();
+            closeModal('social-modal');
+            setTimeout(autoFitContent, 50); 
+        }
+
+        function renderSocials() {
+            const container = document.getElementById('social-container');
+            const listTarget = document.getElementById('social-list-target');
+            
+            listTarget.innerHTML = ''; 
+
+            const enabledItems = socialData.filter(i => i.enabled);
+
+            if (enabledItems.length === 0) {
+                container.classList.remove('has-items');
+            } else {
+                container.classList.add('has-items');
+                enabledItems.forEach(item => {
+                    let displayText = item.url.replace(/^https?:\/\/(www\.)?/, '');
+                    if(displayText.length > 25) displayText = displayText.substring(0, 22) + '...';
+
+                    const a = document.createElement('a');
+                    a.className = 'social-item';
+                    a.href = item.url;
+                    a.target = '_blank'; 
+                    a.innerHTML = `<i class="${item.icon}"></i> ${displayText}`;
+                    listTarget.appendChild(a);
+                });
+            }
+        }
+
+        // --- Date & Location ---
+        function setInitialDate() {
+            const now = new Date();
+            const day = String(now.getDate()).padStart(2, '0');
+            const month = String(now.getMonth() + 1).padStart(2, '0');
+            const year = now.getFullYear();
+            document.getElementById('date-display').innerText = `${day}-${month}-${year}`;
+        }
+
+        function fetchLocation() {
+            const placeSpan = document.getElementById('place-display');
+            if ("geolocation" in navigator) {
+                navigator.geolocation.getCurrentPosition(async (position) => {
+                    try {
+                        const { latitude, longitude } = position.coords;
+                        const res = await fetch(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${latitude}&lon=${longitude}`);
+                        const data = await res.json();
+                        const loc = data.address.city || data.address.town || data.address.state || "New Delhi";
+                        placeSpan.innerText = loc;
+                    } catch (e) { console.log("Loc error", e); }
+                });
+            }
+        }
+
+        // --- Scaling Logic ---
+        function fitToScreen() {
+            const container = document.getElementById('resume-container');
+            const viewport = document.getElementById('viewport');
+            const margin = 20; 
+            const availableWidth = window.innerWidth - (margin * 2);
+            const a4Width = 794; 
+
+            let scale = 1;
+            if (availableWidth < a4Width) {
+                scale = availableWidth / a4Width;
+            }
+
+            container.style.transform = `scale(${scale})`;
+            const scaledHeight = 1123 * scale;
+            viewport.style.height = (scaledHeight + 50) + "px"; 
+            
+            if (window.innerWidth < 850) {
+                 container.style.marginBottom = "-500px"; 
+            } else {
+                 container.style.marginBottom = "0";
+            }
+        }
+
+        function autoFitContent() {
+            window.requestAnimationFrame(() => {
+                const container = document.getElementById('resume-container');
+                const scaler = document.getElementById('content-scaler');
+                
+                scaler.style.transform = 'scale(1)';
+                scaler.style.width = '100%';
+                scaler.style.height = '100%';
+                
+                const contentHeight = scaler.scrollHeight;
+                const maxHeight = container.clientHeight; 
+
+                if (contentHeight > maxHeight) {
+                    const ratio = maxHeight / contentHeight;
+                    const finalScale = Math.max(ratio - 0.02, 0.7); 
+                    scaler.style.transform = `scale(${finalScale})`;
+                    scaler.style.width = `${(100 / finalScale)}%`;
+                    scaler.style.height = `${(100 / finalScale)}%`;
+                } 
+            });
+        }
+
+        // --- Image Options Modal ---
+        function openOptions(type) {
+            currentTargetType = type;
+            document.getElementById('options-modal').style.display = 'flex';
+        }
+
+        function closeModal(id) {
+            document.getElementById(id).style.display = 'none';
+            if(id === 'crop-modal' && cropper) {
+                cropper.destroy();
+                cropper = null;
+            }
+        }
+
+        function triggerUpload() {
+            closeModal('options-modal');
+            if (currentTargetType === 'profile') document.getElementById('photo-input').click();
+            if (currentTargetType === 'signature') document.getElementById('sig-input').click();
+        }
+
+        function removeCurrentImg() {
+            closeModal('options-modal');
+            
+            // OPTIMIZED: Use local Data URI and requestAnimationFrame for instant update
+            requestAnimationFrame(() => {
+                if (currentTargetType === 'profile') {
+                    document.getElementById('profile-img').src = DEFAULT_PROFILE_URI;
+                } else if (currentTargetType === 'signature') {
+                    document.getElementById('sig-img').classList.add('hidden');
+                    document.getElementById('sig-img').src = "";
+                    document.getElementById('sig-placeholder').style.display = 'flex';
+                }
+                autoFitContent();
+            });
+        }
+
+        // --- Image Cropping Logic ---
+        function initCrop(input, type) {
+            if (input.files && input.files[0]) {
+                const reader = new FileReader();
+                reader.onload = function(e) {
+                    document.getElementById('image-to-crop').src = e.target.result;
+                    document.getElementById('crop-modal').style.display = 'flex';
+                    const img = document.getElementById('image-to-crop');
+                    if(cropper) cropper.destroy();
+                    cropper = new Cropper(img, {
+                        aspectRatio: type === 'profile' ? 1 : NaN,
+                        viewMode: 1,
+                    });
+                }
+                reader.readAsDataURL(input.files[0]);
+                input.value = ''; 
+            }
+        }
+
+        function performCrop() {
+            if (!cropper) return;
+            let canvas = cropper.getCroppedCanvas({ width: 300 });
+
+            // --- AUTO BACKGROUND REMOVAL FOR SIGNATURE ---
+            if (currentTargetType === 'signature') {
+                const ctx = canvas.getContext('2d');
+                const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+                const data = imgData.data;
+
+                // Loop through pixels
+                for (let i = 0; i < data.length; i += 4) {
+                    const r = data[i];
+                    const g = data[i + 1];
+                    const b = data[i + 2];
+                    
+                    // Calculate Luminance (brightness) to detect light grey/shadows better
+                    // Formula: 0.299*R + 0.587*G + 0.114*B
+                    const luminance = (0.299 * r) + (0.587 * g) + (0.114 * b);
+
+                    // Threshold: If brightness is > 160 (out of 255), consider it background
+                    if (luminance > 160) {
+                        data[i + 3] = 0; // Set Alpha to 0 (Transparent)
+                    } else {
+                        // Optional: Make the ink slightly darker/bolder for better contrast
+                        data[i] = Math.max(0, data[i] - 50);     // Red
+                        data[i+1] = Math.max(0, data[i+1] - 50); // Green
+                        data[i+2] = Math.max(0, data[i+2] - 50); // Blue
+                    }
+                }
+                ctx.putImageData(imgData, 0, 0);
+            }
+
+            const dataUrl = canvas.toDataURL('image/png');
+
+            if (currentTargetType === 'profile') {
+                document.getElementById('profile-img').src = dataUrl;
+            } else if (currentTargetType === 'signature') {
+                const sigImg = document.getElementById('sig-img');
+                sigImg.src = dataUrl;
+                sigImg.classList.remove('hidden');
+                document.getElementById('sig-placeholder').style.display = 'none';
+            }
+            closeModal('crop-modal');
+            setTimeout(autoFitContent, 50);
+        }
+
+        // --- PDF Generation Optimized ---
+        function downloadPDF() {
+            if (isEditMode) toggleEditMode();
+            
+            const element = document.getElementById('resume-container');
+            
+            // 1. REMOVE SHADOWS & FORCE LAYOUT (Huge Speed Boost)
+            const originalShadow = element.style.boxShadow;
+            element.style.boxShadow = 'none'; // Shadows are expensive in html2canvas
+            
+            // HIDE SIGNATURE PLACEHOLDER FOR PRINT
+            const sigPlaceholder = document.getElementById('sig-placeholder');
+            const originalSigDisplay = sigPlaceholder.style.display;
+            if(sigPlaceholder) sigPlaceholder.style.display = 'none';
+
+            // Reset external scaling
+            const currentTransform = element.style.transform;
+            element.style.transform = 'scale(1)'; 
+            
+            // 2. OPTIMIZED OPTIONS
+            const opt = {
+                margin:       0,
+                filename:     'Raj_Kumar_Resume.pdf',
+                image:        { type: 'jpeg', quality: 0.98 },
+                html2canvas:  { 
+                    scale: 2, 
+                    useCORS: true, 
+                    scrollY: 0,
+                    logging: false // Disable logging for speed
+                },
+                jsPDF:        { unit: 'px', format: [794, 1123], orientation: 'portrait' } 
+            };
+            
+            html2pdf().set(opt).from(element).save().then(() => {
+                // Restore visuals
+                element.style.transform = currentTransform;
+                element.style.boxShadow = originalShadow;
+                if(sigPlaceholder) sigPlaceholder.style.display = originalSigDisplay;
+            });
+        }
+
+        // --- JPG Generation ---
+        function downloadJPG() {
+            if (isEditMode) toggleEditMode();
+            
+            const element = document.getElementById('resume-container');
+            
+            // 1. Save and Reset Styles for Capture
+            const originalShadow = element.style.boxShadow;
+            element.style.boxShadow = 'none';
+            
+            // HIDE SIGNATURE PLACEHOLDER FOR PRINT
+            const sigPlaceholder = document.getElementById('sig-placeholder');
+            const originalSigDisplay = sigPlaceholder.style.display;
+            if(sigPlaceholder) sigPlaceholder.style.display = 'none';
+
+            const currentTransform = element.style.transform;
+            element.style.transform = 'scale(1)'; 
+            const originalMargin = element.style.margin; 
+            element.style.margin = '0'; // Ensure alignment for capture
+
+            // 2. Generate Canvas
+            html2canvas(element, {
+                scale: 2, // High resolution (approx 150 DPI)
+                useCORS: true,
+                backgroundColor: '#ffffff',
+                logging: false
+            }).then(canvas => {
+                // 3. Create Download Link
+                const link = document.createElement('a');
+                link.download = 'Raj_Kumar_Resume.jpg';
+                link.href = canvas.toDataURL('image/jpeg', 0.9);
+                link.click();
+
+                // 4. Restore Styles
+                element.style.transform = currentTransform;
+                element.style.boxShadow = originalShadow;
+                element.style.margin = originalMargin;
+                if(sigPlaceholder) sigPlaceholder.style.display = originalSigDisplay;
+            }).catch(err => {
+                console.error("JPG generation failed:", err);
+                // Restore on error
+                element.style.transform = currentTransform;
+                element.style.boxShadow = originalShadow;
+                element.style.margin = originalMargin;
+                if(sigPlaceholder) sigPlaceholder.style.display = originalSigDisplay;
+            });
+        }
+    </script>
+</body>
+</html>
